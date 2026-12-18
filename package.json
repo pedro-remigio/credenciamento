@@ -1,0 +1,37 @@
+{
+  "name": "credenciamento",
+  "version": "2.0.0-alpha",
+  "description": "Credenciamento de eventos: check-in na porta, com fila sem internet.",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "eval": "tsx evals/busca.eval.ts",
+    "check:arch": "depcruise src --config .dependency-cruiser.cjs",
+    "verify": "npm run lint && npm run typecheck && npm run check:arch && npm test && npm run eval"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "fastify": "^5.12.10"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.20.8",
+    "dependency-cruiser": "^16.10.4",
+    "eslint": "^9.39.5",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}

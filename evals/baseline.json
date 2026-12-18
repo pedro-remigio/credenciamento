@@ -1,0 +1,42 @@
+{
+  "geral": {
+    "acerto1": 90.7,
+    "acerto5": 99,
+    "mediaResultados": 1.77
+  },
+  "nome-parcial": {
+    "acerto1": 90.7,
+    "acerto5": 100,
+    "mediaResultados": 1.91
+  },
+  "erro-digitacao": {
+    "acerto1": 81.4,
+    "acerto5": 93,
+    "mediaResultados": 2.26
+  },
+  "fonetica": {
+    "acerto1": 69.8,
+    "acerto5": 100,
+    "mediaResultados": 2.12
+  },
+  "nome-pela-metade": {
+    "acerto1": 93,
+    "acerto5": 100,
+    "mediaResultados": 2.02
+  },
+  "cpf-completo": {
+    "acerto1": 100,
+    "acerto5": 100,
+    "mediaResultados": 1.35
+  },
+  "cpf-um-erro": {
+    "acerto1": 100,
+    "acerto5": 100,
+    "mediaResultados": 1.35
+  },
+  "cpf-trecho": {
+    "acerto1": 100,
+    "acerto5": 100,
+    "mediaResultados": 1.38
+  }
+}

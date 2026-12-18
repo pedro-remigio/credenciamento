@@ -1,0 +1,268 @@
+openapi: 3.1.0
+info:
+  title: Credenciamento API
+  version: 0.1.0-rascunho
+  description: |
+    Contrato escrito antes do código (API-First). Fonte da verdade para o front, a validação no servidor,
+    a documentação e os testes de contrato. Erros seguem o RFC 9457 (application/problem+json).
+    Rascunho da fase 1: as rotas são implementadas na fase 3.
+servers:
+  - url: http://localhost:3000
+security:
+  - sessao: []
+tags:
+  - name: Acesso
+  - name: Cadastro
+  - name: Credenciamento
+  - name: Painel
+
+paths:
+  /health:
+    get:
+      summary: O processo está no ar
+      security: []
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { type: object, required: [status], properties: { status: { const: ok } } }
+
+  /v1/sessions:
+    post:
+      tags: [Acesso]
+      summary: Entrar
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [usuario, senha]
+              properties:
+                usuario: { type: string, minLength: 1, maxLength: 64 }
+                senha: { type: string, minLength: 4, maxLength: 128 }
+      responses:
+        '201':
+          description: Sessão criada. O cookie de sessão é HttpOnly, Secure e SameSite=Strict.
+          headers:
+            Set-Cookie: { schema: { type: string } }
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Membro' } }
+        '401': { $ref: '#/components/responses/Problema' }
+        '429': { $ref: '#/components/responses/Problema' }
+
+  /v1/sessions/current:
+    delete:
+      tags: [Acesso]
+      summary: Sair (revoga só esta sessão)
+      responses:
+        '204': { description: Sessão encerrada }
+
+  /v1/events/{eventId}/participants:
+    get:
+      tags: [Cadastro]
+      summary: Lista do evento, para a busca no aparelho
+      description: Observadores recebem o CPF mascarado. A resposta tem ETag; com If-None-Match igual volta 304.
+      parameters:
+        - $ref: '#/components/parameters/eventId'
+        - { name: If-None-Match, in: header, schema: { type: string } }
+      responses:
+        '200':
+          description: Lista completa
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Participante' } }
+        '304': { description: Nada mudou desde a versão que o aparelho tem }
+        '403': { $ref: '#/components/responses/Problema' }
+
+  /v1/events/{eventId}/checkins:
+    get:
+      tags: [Credenciamento]
+      summary: Quem já entrou (só o que mudou desde a versão informada)
+      parameters:
+        - $ref: '#/components/parameters/eventId'
+        - { name: since, in: query, schema: { type: string }, description: Versão que o aparelho já tem }
+      responses:
+        '200':
+          description: Mudanças desde `since`
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [versao, credenciamentos]
+                properties:
+                  versao: { type: string }
+                  credenciamentos: { type: array, items: { $ref: '#/components/schemas/Credenciamento' } }
+
+  /v1/events/{eventId}/participants/{participantId}/checkin:
+    parameters:
+      - $ref: '#/components/parameters/eventId'
+      - $ref: '#/components/parameters/participantId'
+    put:
+      tags: [Credenciamento]
+      summary: Credenciar (idempotente)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Gerada no balcão; a mesma em todo reenvio da fila offline.
+          schema: { type: string, minLength: 8, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [balcao]
+              properties:
+                balcao: { type: string, maxLength: 64 }
+                ocorridoEm:
+                  type: string
+                  format: date-time
+                  description: Hora do aparelho (fila offline). Aceita só se for das últimas 12 h e não no futuro.
+      responses:
+        '201':
+          description: Credenciado agora
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Credenciamento' } }
+        '200':
+          description: Pedido repetido; devolve o credenciamento original
+          content:
+            application/json: { schema: { $ref: '#/components/schemas/Credenciamento' } }
+        '403': { $ref: '#/components/responses/Problema' }
+        '404': { $ref: '#/components/responses/Problema' }
+        '409':
+          description: Já credenciado por outra pessoa (vale o primeiro); `code` = ja-credenciado ou chave-reutilizada
+          content:
+            application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } }
+        '422':
+          description: Cadastro com pendência; `code` = pendencia, `detail` traz o motivo
+          content:
+            application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } }
+    delete:
+      tags: [Credenciamento]
+      summary: Cancelar o credenciamento (grava um fato novo no histórico)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [motivo]
+              properties: { motivo: { type: string, minLength: 1, maxLength: 200 } }
+      responses:
+        '204': { description: Cancelado, ou já não estava credenciado }
+        '403': { $ref: '#/components/responses/Problema' }
+        '404': { $ref: '#/components/responses/Problema' }
+
+  /v1/events/{eventId}/stats:
+    get:
+      tags: [Painel]
+      summary: Contadores e chegadas por faixa de horário
+      parameters:
+        - $ref: '#/components/parameters/eventId'
+        - { name: passo, in: query, schema: { type: integer, enum: [15, 60], default: 60 } }
+      responses:
+        '200':
+          description: Painel
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  titulares: { type: integer }
+                  acompanhantes: { type: integer }
+                  esperados: { type: integer }
+                  chegadas:
+                    type: array
+                    items:
+                      {
+                        type: object,
+                        properties: { inicio: { type: string, format: date-time }, total: { type: integer } },
+                      }
+
+  /v1/events/{eventId}/imports:
+    post:
+      tags: [Cadastro]
+      summary: Importar a lista do evento (CSV)
+      parameters: [{ $ref: '#/components/parameters/eventId' }]
+      requestBody:
+        required: true
+        content:
+          text/csv: { schema: { type: string, maxLength: 5000000 } }
+      responses:
+        '202':
+          description: Lista validada e gravada; relatório de erros por linha
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  importados: { type: integer }
+                  erros:
+                    {
+                      type: array,
+                      items:
+                        { type: object, properties: { linha: { type: integer }, motivo: { type: string } } },
+                    }
+        '403': { $ref: '#/components/responses/Problema' }
+
+components:
+  securitySchemes:
+    sessao: { type: apiKey, in: cookie, name: sessao }
+  parameters:
+    eventId: { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+    participantId: { name: participantId, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Problema:
+      description: Erro (RFC 9457)
+      content:
+        application/problem+json: { schema: { $ref: '#/components/schemas/Problema' } }
+  schemas:
+    Problema:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string, description: Código estável que o front traduz em mensagem }
+        detail: { type: string }
+    Membro:
+      type: object
+      required: [id, nome, papel]
+      properties:
+        id: { type: string }
+        nome: { type: string }
+        papel: { type: string, enum: [recepcionista, observador, administrador] }
+    Participante:
+      type: object
+      required: [id, nome, cpf, tipo]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        cpf:
+          {
+            type: string,
+            description: Completo para a recepção durante o evento; mascarado para observadores,
+          }
+        tipo: { type: string, enum: [Titular, Acompanhante] }
+        titularId: { type: [string, 'null'], format: uuid }
+        regional: { type: [string, 'null'] }
+        classificacao: { type: [string, 'null'] }
+        pendencia: { type: [string, 'null'] }
+    Credenciamento:
+      type: object
+      required: [participanteId, em, por]
+      properties:
+        participanteId: { type: string, format: uuid }
+        em: { type: string, format: date-time }
+        por: { type: string, description: Nome de quem credenciou }
+        cancelado: { type: boolean }

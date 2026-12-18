@@ -1,0 +1,26 @@
+# Ambiente local. O Postgres entra em uso na fase 3 (adaptador Prisma).
+services:
+  app:
+    build: .
+    ports: ['3000:3000']
+    environment:
+      DATABASE_URL: postgres://credenciamento:local@db:5432/credenciamento
+    read_only: true
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: credenciamento
+      POSTGRES_PASSWORD: local # só para a máquina de desenvolvimento
+      POSTGRES_DB: credenciamento
+    ports: ['5432:5432']
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'credenciamento']
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:
