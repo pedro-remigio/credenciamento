@@ -1,0 +1,5 @@
+dist
+coverage
+test/legado
+test/fixtures
+package-lock.json
